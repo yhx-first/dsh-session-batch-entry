@@ -83,8 +83,6 @@ function collectSessions() {
       if (!sdir.isDirectory()) continue;
       const spath = path.join(wpath, sdir.name);
       const id = sdir.name;
-      // DSH 的会话目录统一以 session- 开头；不带前缀的残留目录不属于 DSH 会话。
-      if (!id.startsWith('session-')) continue;
       const base = id.startsWith('session-') ? id.slice(8) : id;
       const meta = idx[id] || idx[base] || {};
       let size = 0, mtime = 0;
