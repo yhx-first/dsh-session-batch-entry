@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会话批量管理</title>
+<style>
+:root{--bg:#17181c;--panel:#202127;--panel2:#272830;--line:#343640;--text:#e6e7ec;--muted:#9a9da8;--accent:#4c8dff;--danger:#e05a5a;--ok:#3fb97a;--warn:#e0a63a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Microsoft YaHei",Segoe UI,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 20px}
+h1{margin:0;font-size:18px;font-weight:600;display:inline-block}
+.stats{margin-left:16px;color:var(--muted);font-size:13px}
+.stats b{color:var(--text)}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+input[type=search],select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;outline:none;font:inherit}
+input[type=search]{width:240px}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{background:#4a2626;border-color:#7a3b3b;color:#ffdada}
+button:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{padding:4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);cursor:pointer;font-size:12px}
+.chip.active{background:#263a5c;border-color:var(--accent);color:#cfe0ff}
+main{padding:14px 20px 60px}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{background:var(--panel2);color:var(--muted);font-weight:500;font-size:12px;position:sticky;top:0}
+tr:hover td{background:#23252d}
+tr.sel td{background:#21304a}
+td.title{max-width:440px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+td.cwd{max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12px}
+td.num{color:var(--muted);font-size:12px;white-space:nowrap}
+.badge{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px}
+.badge.on{background:#1d3b2c;color:#8fe3b4}
+.badge.arch{background:#3a3320;color:#f0cf82}
+.note{margin-top:12px;color:var(--muted);font-size:12px}
+#toast{position:fixed;right:20px;bottom:20px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;box-shadow:0 8px 24px #0006;display:none;max-width:420px}
+#modal{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:20}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px;max-width:460px;width:90%}
+.box h2{margin:0 0 8px;font-size:16px}
+.box p{color:var(--muted);margin:0 0 16px}
+.box .row{display:flex;justify-content:flex-end;gap:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>会话批量管理</h1>
+  <span class="stats" id="stats"></span>
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="搜索标题 / 目录 / ID">
+    <select id="sort">
+      <option value="updated">按最近更新</option>
+      <option value="created">按创建时间</option>
+      <option value="size">按体积</option>
+      <option value="title">按标题</option>
+    </select>
+    <button id="selAll">全选当前</button>
+    <button id="selNone">清空选择</button>
+    <button id="selInvert">反选</button>
+    <span style="flex:1"></span>
+    <button id="btnExport">导出 CSV</button>
+    <button id="btnRestore" class="primary">恢复归档</button>
+    <button id="btnArchive" class="primary">批量归档</button>
+    <button id="btnTrash" class="danger">删除选中（回收站）</button>
+    <button id="btnPurge" class="danger">彻底删除</button>
+  </div>
+  <div class="chips" id="chips">
+    <span class="chip active" data-f="all">全部</span>
+    <span class="chip" data-f="visible">在侧边栏</span>
+    <span class="chip" data-f="archived">已归档</span>
+    <span class="chip" data-f="dups">重复标题</span>
+    <span class="chip" data-f="old">7天前</span>
+    <span class="chip" data-f="small">小于 10KB</span>
+    <span class="chip" data-f="untitled">无标题</span>
+  </div>
+</header>
+<main>
+  <table>
+    <thead><tr>
+      <th style="width:34px"><input type="checkbox" id="headChk"></th>
+      <th>标题</th><th>工作目录</th><th style="width:140px">最近更新</th><th style="width:90px">体积</th><th style="width:80px">状态</th><th style="width:90px">ID</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="note" id="note"></div>
+</main>
+<div id="toast"></div>
+<div id="modal"><div class="box">
+  <h2 id="mTitle"></h2><p id="mText"></p>
+  <div class="row"><button id="mCancel">取消</button><button id="mOk" class="danger">确定</button></div>
+</div></div>
+<script>
+let all = [], view = [], selected = new Set(), filter = 'all', lastClick = null;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtTime = (t) => t ? new Date(t).toLocaleString('zh-CN', {hour12:false}).replace(/\//g,'-') : '-';
+const fmtSize = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1) + ' KB' : (n/1048576).toFixed(2) + ' MB';
+
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.style.display = 'block';
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.style.display = 'none', 4500);
+}
+function confirmBox(title, text, onOk) {
+  $('#mTitle').textContent = title; $('#mText').textContent = text;
+  $('#modal').style.display = 'flex';
+  $('#mOk').onclick = () => { $('#modal').style.display = 'none'; onOk(); };
+  $('#mCancel').onclick = () => { $('#modal').style.display = 'none'; };
+}
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.error || '请求失败');
+  return j;
+}
+async function load() {
+  const d = await api('/api/sessions');
+  all = d.items;
+  $('#note').textContent = '归档写入 ' + d.workspaceFile + '；自动备份至 ' + d.backupRoot + '。若 DSH 窗口仍开着，刷新或重启后侧边栏同步。';
+  render();
+}
+function computeView() {
+  const q = $('#q').value.trim().toLowerCase();
+  const titleCounts = {};
+  for (const it of all) {
+    const k = (it.title || '').trim();
+    if (k) titleCounts[k] = (titleCounts[k] || 0) + 1;
+  }
+  const now = Date.now(), week = 7 * 86400000;
+  view = all.filter(it => {
+    if (q && !(it.title + ' ' + it.cwd + ' ' + it.id).toLowerCase().includes(q)) return false;
+    if (filter === 'visible') return !it.archived;
+    if (filter === 'archived') return it.archived;
+    if (filter === 'dups') return it.title && titleCounts[it.title.trim()] > 1;
+    if (filter === 'old') return now - it.updatedAt > week;
+    if (filter === 'small') return it.sizeBytes < 10240;
+    if (filter === 'untitled') return !it.title;
+    return true;
+  });
+  const sort = $('#sort').value;
+  view.sort((a,b) => sort === 'updated' ? b.updatedAt - a.updatedAt : sort === 'created' ? b.createdAt - a.createdAt : sort === 'size' ? b.sizeBytes - a.sizeBytes : (a.title || a.id).localeCompare(b.title || b.id, 'zh-CN'));
+}
+function render() {
+  computeView();
+  const visIds = new Set(view.map(x => x.id));
+  $('#stats').innerHTML = '共 <b>' + all.length + '</b> · 当前 <b>' + view.length + '</b> · 已选 <b>' + selected.size + '</b> · 已归档 <b>' + all.filter(x => x.archived).length + '</b>';
+  $('#headChk').checked = view.length > 0 && view.every(x => selected.has(x.id));
+  $('#rows').innerHTML = view.map(it => '<tr class="' + (selected.has(it.id) ? 'sel' : '') + '" data-id="' + esc(it.id) + '">' +
+    '<td><input type="checkbox" class="rowchk" data-id="' + esc(it.id) + '" ' + (selected.has(it.id) ? 'checked' : '') + '></td>' +
+    '<td class="title" title="' + esc(it.title || '(无标题)') + '">' + esc(it.title || '<span style="color:#777">(无标题)</span>') + '</td>' +
+    '<td class="cwd" title="' + esc(it.cwd) + '">' + esc(it.cwd) + '</td>' +
+    '<td class="num">' + fmtTime(it.updatedAt) + '</td>' +
+    '<td class="num">' + fmtSize(it.sizeBytes) + '</td>' +
+    '<td><span class="badge ' + (it.archived ? 'arch' : 'on') + '">' + (it.archived ? '已归档' : '在列表') + '</span></td>' +
+    '<td class="num">' + esc(it.shortId) + '</td>' +
+    '</tr>').join('');
+}
+function toggle(id, shift) {
+  if (shift && lastClick && view.some(x => x.id === lastClick)) {
+    const a = view.findIndex(x => x.id === lastClick), b = view.findIndex(x => x.id === id);
+    const [lo, hi] = a < b ? [a, b] : [b, a];
+    const should = !selected.has(id);
+    for (let i = lo; i <= hi; i++) should ? selected.add(view[i].id) : selected.delete(view[i].id);
+  } else {
+    selected.has(id) ? selected.delete(id) : selected.add(id);
+  }
+  lastClick = id;
+  render();
+}
+$('#rows').addEventListener('click', e => {
+  const chk = e.target.closest('.rowchk');
+  if (chk) { e.stopPropagation(); toggle(chk.dataset.id, e.shiftKey); return; }
+  const tr = e.target.closest('tr');
+  if (tr) toggle(tr.dataset.id, e.shiftKey);
+});
+$('#headChk').onclick = e => {
+  for (const it of view) e.target.checked ? selected.add(it.id) : selected.delete(it.id);
+  render();
+};
+$('#q').oninput = render;
+$('#sort').onchange = render;
+$('#chips').onclick = e => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  document.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+  c.classList.add('active'); filter = c.dataset.f; render();
+};
+$('#selAll').onclick = () => { view.forEach(x => selected.add(x.id)); render(); };
+$('#selNone').onclick = () => { selected.clear(); render(); };
+$('#selInvert').onclick = () => { view.forEach(x => selected.has(x.id) ? selected.delete(x.id) : selected.add(x.id)); render(); };
+$('#btnExport').onclick = () => {
+  const ids = selected.size ? Array.from(selected).join(',') : view.map(x => x.id).join(',');
+  location.href = '/api/export.csv?ids=' + encodeURIComponent(ids);
+};
+async function run(url, body, msg) {
+  try {
+    const r = await api(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    toast(msg + '，完成 ' + r.count + ' 条。' + (r.backupFile ? ' 已备份 workspace.json。' : ''));
+    selected.clear(); await load();
+  } catch (err) { toast('操作失败：' + err.message); }
+}
+$('#btnArchive').onclick = () => {
+  const ids = Array.from(selected);
+  if (!ids.length) return toast('先勾选会话');
+  confirmBox('批量归档 ' + ids.length + ' 个会话', '仅在 DSH 的归档列表里隐藏，磁盘文件保留，随时可恢复。操作前自动备份 workspace.json。', () => run('/api/archive', {ids}, '已归档'));
+};
+$('#btnRestore').onclick = () => {
+  const ids = Array.from(selected);
+  if (!ids.length) return toast('先勾选要恢复的会话');
+  confirmBox('恢复 ' + ids.length + ' 个会话', '从归档列表移回侧边栏；如文件曾被移走，也会一并搬回。', () => run('/api/restore', {ids}, '已恢复'));
+};
+$('#btnTrash').onclick = () => {
+  const ids = Array.from(selected);
+  if (!ids.length) return toast('先勾选会话');
+  confirmBox('删除 ' + ids.length + ' 个会话（移到回收站）', '会话会从 DSH 侧边栏消失，文件夹移入 6版本备份/会话整理/回收站/，可随时恢复；workspace.json 同步备份。', () => run('/api/move-trash', {ids}, '已删除到回收站'));
+};
+$('#btnPurge').onclick = () => {
+  const ids = Array.from(selected);
+  if (!ids.length) return toast('先勾选会话');
+  confirmBox('彻底删除 ' + ids.length + ' 个会话', '会话文件夹将被永久移除，无法恢复；仅 workspace.json 会备份。请确认已选对会话。', () => run('/api/purge', {ids}, '已彻底删除'));
+};
+load().catch(e => toast('加载失败：' + e.message));
+</script>
+</body>
+</html>

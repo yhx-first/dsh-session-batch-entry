@@ -1,0 +1,50 @@
+{
+  "name": "dsh-session-batch-entry",
+  "version": "1.0.0",
+  "description": "DeepSeek Harness 左侧边栏「会话批量管理」入口：在内置浏览器里搜索、筛选、批量归档、恢复和删除会话。",
+  "private": false,
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "server.cjs",
+    "index.html",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "session-manager",
+    "sidebar"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yhx-first/dsh-session-batch-entry.git"
+  },
+  "homepage": "https://github.com/yhx-first/dsh-session-batch-entry#readme",
+  "bugs": {
+    "url": "https://github.com/yhx-first/dsh-session-batch-entry/issues"
+  },
+  "author": "yhx-first",
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  }
+}
