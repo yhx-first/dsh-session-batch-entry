@@ -28,6 +28,16 @@ window.__ModuleLoader__.load({
       if (typeof document === 'undefined') return () => {}
       const ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L20 15"/><path d="M20 20v-5h-5"/></svg>'
       const ensure = () => {
+        // DSH 刷新页面后，右侧「会话批量管理」浏览器标签会停在「上次打开」占位页；
+        // 不点「恢复页面」里面页面不会加载，10 秒自动刷新也就不会跑。这里自动点它。
+        try {
+          const restore = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '恢复页面' && !b.dataset.sbmAutoClicked)
+          if (restore) {
+            restore.dataset.sbmAutoClicked = '1'
+            restore.click()
+            return
+          }
+        } catch (e) {}
         const header = document.querySelector('[data-sidebar-workspace-header]')
         if (!header) return
         const plus = Array.from(header.querySelectorAll('button')).find((b) => (b.getAttribute('aria-label') || '').includes('添加工作区'))
