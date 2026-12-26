@@ -158,7 +158,7 @@ function render() {
   $('#headChk').checked = view.length > 0 && view.every(x => selected.has(x.id));
   $('#rows').innerHTML = view.map(it => '<tr class="' + (selected.has(it.id) ? 'sel' : '') + '" data-id="' + esc(it.id) + '">' +
     '<td><input type="checkbox" class="rowchk" data-id="' + esc(it.id) + '" ' + (selected.has(it.id) ? 'checked' : '') + '></td>' +
-    '<td class="title" title="' + esc(it.title || '(无标题)') + '">' + esc(it.title || '<span style="color:#777">(无标题)</span>') + '</td>' +
+    '<td class="title" title="' + esc(it.title || '(无标题)') + '">' + (it.title ? esc(it.title) : '<span style="color:#777">(无标题)</span>') + '</td>' +
     '<td class="cwd" title="' + esc(it.cwd) + '">' + esc(it.cwd) + '</td>' +
     '<td class="num">' + fmtTime(it.updatedAt) + '</td>' +
     '<td class="num">' + fmtSize(it.sizeBytes) + '</td>' +
