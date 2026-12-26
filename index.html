@@ -120,7 +120,8 @@ async function load(silent = false) {
   refreshing = true;
   try {
     const d = await api('/api/sessions');
-    all = d.items;
+    // 「未命名」（无标题）会话不显示在列表和统计里。
+    all = d.items.filter(it => String(it.title || '').trim().length > 0);
     const ids = new Set(all.map(x => x.id));
     for (const id of Array.from(selected)) if (!ids.has(id)) selected.delete(id);
     const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });

@@ -125,7 +125,8 @@ window.__ModuleLoader__.load({
           const d = await r.json()
           if (!d || !Array.isArray(d.items)) return
           deleted = new Set(Array.isArray(d.deletedIds) ? d.deletedIds : [])
-          wanted = d.items.filter((it) => !it.archived && !it.missing)
+          // 未命名（无标题）会话不改 origin、不补进左侧；子代理会话继续按 DSH 原生规则隐藏。
+          wanted = d.items.filter((it) => !it.archived && !it.missing && String(it.title || '').trim().length > 0)
           applyWanted()
         } catch (e) {}
       }
