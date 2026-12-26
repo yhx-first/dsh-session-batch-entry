@@ -114,11 +114,21 @@ async function api(url, opts) {
   if (!r.ok || j.error) throw new Error(j.error || '请求失败');
   return j;
 }
-async function load() {
-  const d = await api('/api/sessions');
-  all = d.items;
-  $('#note').textContent = '归档写入 ' + d.workspaceFile + '；自动备份至 ' + d.backupRoot + '。若 DSH 窗口仍开着，刷新或重启后侧边栏同步。';
-  render();
+let refreshing = false;
+async function load(silent = false) {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const d = await api('/api/sessions');
+    all = d.items;
+    const ids = new Set(all.map(x => x.id));
+    for (const id of Array.from(selected)) if (!ids.has(id)) selected.delete(id);
+    const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    $('#note').textContent = '每 10 秒自动刷新（上次 ' + stamp + '） · 归档写入 ' + d.workspaceFile + '；自动备份至 ' + d.backupRoot + '。若 DSH 窗口仍开着，刷新或重启后侧边栏同步。';
+    render();
+  } finally {
+    refreshing = false;
+  }
 }
 function computeView() {
   const q = $('#q').value.trim().toLowerCase();
@@ -220,6 +230,7 @@ $('#btnPurge').onclick = () => {
   confirmBox('彻底删除 ' + ids.length + ' 个会话', '会话文件夹将被永久移除，无法恢复；仅 workspace.json 会备份。请确认已选对会话。', () => run('/api/purge', {ids}, '已彻底删除'));
 };
 load().catch(e => toast('加载失败：' + e.message));
+setInterval(() => { load(true).catch(() => {}); }, 10000);
 </script>
 </body>
 </html>
