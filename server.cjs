@@ -184,6 +184,13 @@ function mutateWorkspace(ids, action) {
       }
     }
     ws.global.archivedSessionIds = Array.from(archivedSet);
+  } else if (action === 'delete') {
+    // 删除（回收站）：彻底退出会话列表，也不留在 DSH 的「已归档」里。
+    for (const id of idSet) archivedSet.delete(id);
+    ws.global.archivedSessionIds = Array.from(archivedSet);
+    for (const w of Object.values(ws.tables.workspaces)) {
+      if (Array.isArray(w.sessionIds)) w.sessionIds = w.sessionIds.filter((x) => !idSet.has(x));
+    }
   }
   writeJsonAtomic(WORKSPACE_FILE, ws);
   writeJsonAtomic(manifestPath, restoreMap);
@@ -295,7 +302,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/move-trash') {
     const body = await readBody(req);
     const ids = Array.isArray(body.ids) ? body.ids : [];
-    const backupFile = mutateWorkspace(ids, 'archive');
+    const backupFile = mutateWorkspace(ids, 'delete');
     const r = moveFoldersToTrash(ids);
     sendJson(res, { ok: true, count: ids.length, moved: r.moved.length, destRoot: r.destRoot, backupFile });
     return;

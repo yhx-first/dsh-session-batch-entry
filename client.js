@@ -77,9 +77,10 @@ window.__ModuleLoader__.load({
       if (typeof window === 'undefined' || typeof fetch !== 'function') return () => {}
       const norm = (p) => String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
       let wanted = []
+      let allowed = null
       let applying = false
       const applyWanted = () => {
-        if (!wanted.length || applying) return
+        if (!allowed || applying) return
         const sesSvc = ctx.get('sessions')
         const wsSvc = ctx.get('workspaces')
         if (!sesSvc || !wsSvc || !sesSvc.list || !wsSvc.list) return
@@ -95,8 +96,17 @@ window.__ModuleLoader__.load({
               changed = true
             }
           }
-          if (changed) sesSvc.list.set({ ...sl, byId })
+          const nextIds = sl.ids.filter((id) => allowed.has(id))
+          if (nextIds.length !== sl.ids.length) changed = true
+          if (changed) sesSvc.list.set({ ...sl, byId, ids: nextIds })
           const wl = wsSvc.list
+          const snapAll = wl.getSnapshot()
+          for (const w of snapAll.items || []) {
+            const ids = w.sessionIds.filter((id) => allowed.has(id))
+            if (ids.length !== w.sessionIds.length) wl.upsertView({ ...w, sessionIds: ids })
+          }
+          const keepArch = snapAll.archivedSessionIds.filter((id) => allowed.has(id))
+          if (keepArch.length !== snapAll.archivedSessionIds.length && typeof wl.replaceArchived === 'function') wl.replaceArchived(keepArch)
           for (const it of wanted) {
             if (!byId[it.id]) continue
             const snap = wl.getSnapshot()
@@ -112,6 +122,7 @@ window.__ModuleLoader__.load({
           const r = await fetch('http://127.0.0.1:18765/api/sessions')
           const d = await r.json()
           if (!d || !Array.isArray(d.items)) return
+          allowed = new Set(d.items.filter((it) => !it.missing).map((it) => it.id))
           wanted = d.items.filter((it) => !it.archived)
           applyWanted()
         } catch (e) {}
