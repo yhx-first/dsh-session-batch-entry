@@ -66,15 +66,15 @@ window.__ModuleLoader__.load({
     function installSidebarSync(ctx) {
       if (typeof window === 'undefined' || typeof fetch !== 'function') return () => {}
       const norm = (p) => String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
-      const sync = async () => {
+      let wanted = []
+      let applying = false
+      const applyWanted = () => {
+        if (!wanted.length || applying) return
+        const sesSvc = ctx.get('sessions')
+        const wsSvc = ctx.get('workspaces')
+        if (!sesSvc || !wsSvc || !sesSvc.list || !wsSvc.list) return
+        applying = true
         try {
-          const r = await fetch('http://127.0.0.1:18765/api/sessions')
-          const d = await r.json()
-          if (!d || !Array.isArray(d.items)) return
-          const wanted = d.items.filter((it) => !it.archived)
-          const sesSvc = ctx.get('sessions')
-          const wsSvc = ctx.get('workspaces')
-          if (!sesSvc || !wsSvc || !sesSvc.list || !wsSvc.list) return
           const sl = sesSvc.list.getSnapshot()
           const byId = { ...sl.byId }
           let changed = false
@@ -87,46 +87,36 @@ window.__ModuleLoader__.load({
           }
           if (changed) sesSvc.list.set({ ...sl, byId })
           const wl = wsSvc.list
-          const snap = wl.getSnapshot()
           for (const it of wanted) {
             if (!byId[it.id]) continue
+            const snap = wl.getSnapshot()
             const owner = (snap.items || []).find((w) => norm(w.path) === norm(it.cwd))
             if (owner && !owner.sessionIds.includes(it.id)) {
               wl.upsertView({ ...owner, sessionIds: [...owner.sessionIds, it.id] })
             }
           }
-          // 兜底：DSH 的会话可见性过滤把 subagent 类型直接排掉，
-          // 这里按「会话批量管理」的未归档列表补齐缺失的左侧会话行。
-          try {
-            const tree = document.querySelector('[role="tree"][aria-label="会话"]')
-            if (tree) {
-              const wantedIds = new Set(wanted.map((it) => it.id))
-              for (const el of Array.from(document.querySelectorAll('[data-session-sync-row]'))) el.remove()
-              for (const it of wanted) {
-                if (!wantedIds.has(it.id)) continue
-                if (Array.from(document.querySelectorAll('[data-row-key="session:' + it.id + '"]')).some((e) => !e.hasAttribute('data-session-sync-row'))) continue
-                const samples = Array.from(tree.querySelectorAll('[role="treeitem"]')).filter((e) => !e.hasAttribute('data-session-sync-row'))
-                const sample = samples[samples.length - 1]
-                if (!sample) continue
-                const clone = sample.cloneNode(true)
-                clone.setAttribute('data-row-key', 'session:' + it.id)
-                clone.setAttribute('data-session-sync-row', it.id)
-                clone.setAttribute('aria-selected', 'false')
-                clone.classList.remove('wnFoaW_selected', 'dsm-row-active')
-                clone.querySelectorAll('[class*="_rowActions"]').forEach((e) => e.remove())
-                const travel = clone.querySelector('[class*="_travel"]')
-                if (travel) travel.textContent = it.title || '(无标题)'
-                const ts = clone.querySelector('[class*="_timestamp"]')
-                if (ts) ts.textContent = ''
-                tree.appendChild(clone)
-              }
-            }
-          } catch (e) {}
+        } finally { applying = false }
+      }
+      const sync = async () => {
+        try {
+          const r = await fetch('http://127.0.0.1:18765/api/sessions')
+          const d = await r.json()
+          if (!d || !Array.isArray(d.items)) return
+          wanted = d.items.filter((it) => !it.archived)
+          applyWanted()
         } catch (e) {}
       }
       sync()
-      const timer = window.setInterval(sync, 2000)
-      return () => window.clearInterval(timer)
+      const timer = window.setInterval(sync, 1500)
+      let unsub = null
+      try {
+        const sesSvc = ctx.get('sessions')
+        if (sesSvc && sesSvc.list && sesSvc.list.subscribe) unsub = sesSvc.list.subscribe(() => { applyWanted() })
+      } catch (e) {}
+      return () => {
+        window.clearInterval(timer)
+        if (unsub) unsub()
+      }
     }
 
     return {
