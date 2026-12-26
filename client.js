@@ -77,10 +77,10 @@ window.__ModuleLoader__.load({
       if (typeof window === 'undefined' || typeof fetch !== 'function') return () => {}
       const norm = (p) => String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
       let wanted = []
-      let allowed = null
+      let deleted = new Set()
       let applying = false
       const applyWanted = () => {
-        if (!allowed || applying) return
+        if (applying) return
         const sesSvc = ctx.get('sessions')
         const wsSvc = ctx.get('workspaces')
         if (!sesSvc || !wsSvc || !sesSvc.list || !wsSvc.list) return
@@ -96,16 +96,18 @@ window.__ModuleLoader__.load({
               changed = true
             }
           }
-          const nextIds = sl.ids.filter((id) => allowed.has(id))
+          // 只剔除确实已删除（回收站/彻底删除）的 id；刚创建、接口尚未刷新到的
+          // 新会话不能被误删，否则新会话会显示「选择工作区」。
+          const nextIds = sl.ids.filter((id) => !deleted.has(id))
           if (nextIds.length !== sl.ids.length) changed = true
           if (changed) sesSvc.list.set({ ...sl, byId, ids: nextIds })
           const wl = wsSvc.list
           const snapAll = wl.getSnapshot()
           for (const w of snapAll.items || []) {
-            const ids = w.sessionIds.filter((id) => allowed.has(id))
+            const ids = w.sessionIds.filter((id) => !deleted.has(id))
             if (ids.length !== w.sessionIds.length) wl.upsertView({ ...w, sessionIds: ids })
           }
-          const keepArch = snapAll.archivedSessionIds.filter((id) => allowed.has(id))
+          const keepArch = snapAll.archivedSessionIds.filter((id) => !deleted.has(id))
           if (keepArch.length !== snapAll.archivedSessionIds.length && typeof wl.replaceArchived === 'function') wl.replaceArchived(keepArch)
           for (const it of wanted) {
             if (!byId[it.id]) continue
@@ -122,8 +124,8 @@ window.__ModuleLoader__.load({
           const r = await fetch('http://127.0.0.1:18765/api/sessions')
           const d = await r.json()
           if (!d || !Array.isArray(d.items)) return
-          allowed = new Set(d.items.filter((it) => !it.missing).map((it) => it.id))
-          wanted = d.items.filter((it) => !it.archived)
+          deleted = new Set(Array.isArray(d.deletedIds) ? d.deletedIds : [])
+          wanted = d.items.filter((it) => !it.archived && !it.missing)
           applyWanted()
         } catch (e) {}
       }
@@ -138,6 +140,29 @@ window.__ModuleLoader__.load({
         window.clearInterval(timer)
         if (unsub) unsub()
       }
+    }
+
+    // 新会话默认工作区：用户没有明确指定工作区时，固定先选 dsh-test。
+    // 工作区行上的「新建会话」会显式传 workspaceId，仍然尊重该选择。
+    function installDefaultWorkspace(ctx) {
+      let ui
+      try { ui = ctx.get('uiWorkspace') } catch (e) { return () => {} }
+      if (!ui || typeof ui.startSession !== 'function') return () => {}
+      const original = ui.startSession
+      if (original.__sbmDefaultWorkspace) return () => {}
+      const wrapped = function (workspaceId, options) {
+        if (workspaceId === undefined) {
+          try {
+            const snap = ctx.get('workspaces').list.getSnapshot()
+            const hit = (snap.items || []).find((w) => String(w.path || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop().toLowerCase() === 'dsh-test')
+            if (hit) workspaceId = hit.workspaceId
+          } catch (e) {}
+        }
+        return original.call(this, workspaceId, options)
+      }
+      wrapped.__sbmDefaultWorkspace = true
+      try { ui.startSession = wrapped } catch (e) { return () => {} }
+      return () => { if (ui.startSession === wrapped) ui.startSession = original }
     }
 
     return {
@@ -168,6 +193,8 @@ window.__ModuleLoader__.load({
         else installSidebarRefreshButton()
         if (typeof ctx.effect === 'function') ctx.effect(() => installSidebarSync(ctx), 'dsh-session-batch-entry: sidebar sync')
         else installSidebarSync(ctx)
+        if (typeof ctx.effect === 'function') ctx.effect(() => installDefaultWorkspace(ctx), 'dsh-session-batch-entry: default workspace')
+        else installDefaultWorkspace(ctx)
       },
     }
   },
