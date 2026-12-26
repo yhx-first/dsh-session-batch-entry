@@ -101,10 +101,10 @@ window.__ModuleLoader__.load({
             const tree = document.querySelector('[role="tree"][aria-label="会话"]')
             if (tree) {
               const wantedIds = new Set(wanted.map((it) => it.id))
-              for (const el of Array.from(tree.querySelectorAll('[data-session-sync-row]'))) el.remove()
+              for (const el of Array.from(document.querySelectorAll('[data-session-sync-row]'))) el.remove()
               for (const it of wanted) {
                 if (!wantedIds.has(it.id)) continue
-                if (tree.querySelector('[data-row-key="session:' + it.id + '"]')) continue
+                if (Array.from(document.querySelectorAll('[data-row-key="session:' + it.id + '"]')).some((e) => !e.hasAttribute('data-session-sync-row'))) continue
                 const samples = Array.from(tree.querySelectorAll('[role="treeitem"]')).filter((e) => !e.hasAttribute('data-session-sync-row'))
                 const sample = samples[samples.length - 1]
                 if (!sample) continue
