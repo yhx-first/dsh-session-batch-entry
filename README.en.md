@@ -7,6 +7,7 @@ Adds a **Session Batch Manager** button to the left sidebar of DeepSeek Harness.
 ## Features
 
 - **Left sidebar entry** — a "会话批量管理" button appears in the global panel list after install.
+- **Session-list refresh button** — a refresh button sits beside the view-options and add-workspace controls in the Sessions header and reloads the DSH page and session list.
 - **Session overview** — all / visible / archived / duplicate titles / older than 7 days / smaller than 10 KB / untitled.
 - **Search & sort** — search by title, folder or ID; sort by updated time, created time, size or title.
 - **Multi-select** — checkboxes, Shift range select, select all current, invert, clear.

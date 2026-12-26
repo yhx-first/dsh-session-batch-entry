@@ -22,6 +22,43 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M7 9h10M7 13h10M7 17h6' }))
     }
 
+    // 在左侧「会话」标题栏的搜索/视图/添加按钮旁插入一个独立的刷新按钮。
+    function installSidebarRefreshButton() {
+      if (typeof document === 'undefined') return () => {}
+      const ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L20 15"/><path d="M20 20v-5h-5"/></svg>'
+      const ensure = () => {
+        const header = document.querySelector('[data-sidebar-workspace-header]')
+        if (!header) return
+        const plus = Array.from(header.querySelectorAll('button')).find((b) => (b.getAttribute('aria-label') || '').includes('添加工作区'))
+        const actions = (plus && plus.parentElement) || header.lastElementChild
+        if (!actions || actions.querySelector('[data-session-refresh-btn]')) return
+        const template = actions.querySelector('button')
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        if (template) btn.className = template.className
+        btn.dataset.sessionRefreshBtn = '1'
+        btn.setAttribute('aria-label', '刷新会话列表')
+        btn.setAttribute('title', '刷新会话列表')
+        btn.style.flex = '0 0 auto'
+        btn.innerHTML = ICON
+        btn.addEventListener('click', () => {
+          btn.disabled = true
+          btn.style.opacity = '0.5'
+          window.location.reload()
+        })
+        actions.insertBefore(btn, actions.firstChild)
+      }
+      ensure()
+      const observer = new MutationObserver(ensure)
+      observer.observe(document.body, { childList: true, subtree: true })
+      const timer = window.setInterval(ensure, 800)
+      return () => {
+        observer.disconnect()
+        window.clearInterval(timer)
+        document.querySelectorAll('[data-session-refresh-btn]').forEach((el) => el.remove())
+      }
+    }
+
     return {
       inject: ['slots', 'layout', 'sidebarRight'],
       apply(ctx) {
@@ -46,6 +83,8 @@ window.__ModuleLoader__.load({
           order: 24,
           label: () => '会话批量管理',
         }, EntryIcon))
+        if (typeof ctx.effect === 'function') ctx.effect(() => installSidebarRefreshButton(), 'dsh-session-batch-entry: sidebar refresh button')
+        else installSidebarRefreshButton()
       },
     }
   },
