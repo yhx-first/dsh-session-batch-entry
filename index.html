@@ -67,8 +67,8 @@ td.num{color:var(--muted);font-size:12px;white-space:nowrap}
     <button id="btnPurge" class="danger">彻底删除</button>
   </div>
   <div class="chips" id="chips">
-    <span class="chip active" data-f="all">全部</span>
-    <span class="chip" data-f="visible">在侧边栏</span>
+    <span class="chip" data-f="all">全部</span>
+    <span class="chip active" data-f="visible">在侧边栏</span>
     <span class="chip" data-f="archived">已归档</span>
     <span class="chip" data-f="dups">重复标题</span>
     <span class="chip" data-f="old">7天前</span>
@@ -92,7 +92,7 @@ td.num{color:var(--muted);font-size:12px;white-space:nowrap}
   <div class="row"><button id="mCancel">取消</button><button id="mOk" class="danger">确定</button></div>
 </div></div>
 <script>
-let all = [], view = [], selected = new Set(), filter = 'all', lastClick = null;
+let all = [], view = [], selected = new Set(), filter = 'visible', lastClick = null;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtTime = (t) => t ? new Date(t).toLocaleString('zh-CN', {hour12:false}).replace(/\//g,'-') : '-';
@@ -155,7 +155,7 @@ function computeView() {
 function render() {
   computeView();
   const visIds = new Set(view.map(x => x.id));
-  $('#stats').innerHTML = '共 <b>' + all.length + '</b> · 当前 <b>' + view.length + '</b> · 已选 <b>' + selected.size + '</b> · 已归档 <b>' + all.filter(x => x.archived).length + '</b>';
+  $('#stats').innerHTML = '共 <b>' + all.filter(x => !x.archived).length + '</b> · 当前 <b>' + view.length + '</b> · 已选 <b>' + selected.size + '</b> · 已归档 <b>' + all.filter(x => x.archived).length + '</b>';
   $('#headChk').checked = view.length > 0 && view.every(x => selected.has(x.id));
   $('#rows').innerHTML = view.map(it => '<tr class="' + (selected.has(it.id) ? 'sel' : '') + '" data-id="' + esc(it.id) + '">' +
     '<td><input type="checkbox" class="rowchk" data-id="' + esc(it.id) + '" ' + (selected.has(it.id) ? 'checked' : '') + '></td>' +
