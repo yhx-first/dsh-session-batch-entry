@@ -107,7 +107,9 @@ window.__ModuleLoader__.load({
             const ids = w.sessionIds.filter((id) => !deleted.has(id))
             if (ids.length !== w.sessionIds.length) wl.upsertView({ ...w, sessionIds: ids })
           }
-          const keepArch = snapAll.archivedSessionIds.filter((id) => !deleted.has(id))
+          // 管理页默认「全部」：归档项也要在左侧显示，因此从客户端归档筛选里放行管理页列出的项。
+          const wantedIds = new Set(wanted.map((it) => it.id))
+          const keepArch = snapAll.archivedSessionIds.filter((id) => !deleted.has(id) && !wantedIds.has(id))
           if (keepArch.length !== snapAll.archivedSessionIds.length && typeof wl.replaceArchived === 'function') wl.replaceArchived(keepArch)
           for (const it of wanted) {
             if (!byId[it.id]) continue
@@ -125,8 +127,9 @@ window.__ModuleLoader__.load({
           const d = await r.json()
           if (!d || !Array.isArray(d.items)) return
           deleted = new Set(Array.isArray(d.deletedIds) ? d.deletedIds : [])
-          // 未命名（无标题）会话不改 origin、不补进左侧；子代理会话继续按 DSH 原生规则隐藏。
-          wanted = d.items.filter((it) => !it.archived && !it.missing && String(it.title || '').trim().length > 0)
+          // 以管理页「全部」为基准：未归档和已归档的有标题会话都同步左侧；
+          // 未命名（无标题）会话仍按之前要求隐藏。
+          wanted = d.items.filter((it) => !it.missing && String(it.title || '').trim().length > 0)
           applyWanted()
         } catch (e) {}
       }
