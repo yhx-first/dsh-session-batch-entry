@@ -107,9 +107,9 @@ window.__ModuleLoader__.load({
             const ids = w.sessionIds.filter((id) => !deleted.has(id))
             if (ids.length !== w.sessionIds.length) wl.upsertView({ ...w, sessionIds: ids })
           }
-          // 管理页默认「全部」：归档项也要在左侧显示，因此从客户端归档筛选里放行管理页列出的项。
-          const wantedIds = new Set(wanted.map((it) => it.id))
-          const keepArch = snapAll.archivedSessionIds.filter((id) => !deleted.has(id) && !wantedIds.has(id))
+          // 归档状态交给 DSH 的「视图选项」控制：这里只剔除真正删除的 id，
+          // 不再强行取消归档，否则「隐藏已归档/仅显示已归档」会失效。
+          const keepArch = snapAll.archivedSessionIds.filter((id) => !deleted.has(id))
           if (keepArch.length !== snapAll.archivedSessionIds.length && typeof wl.replaceArchived === 'function') wl.replaceArchived(keepArch)
           for (const it of wanted) {
             if (!byId[it.id]) continue
@@ -169,6 +169,65 @@ window.__ModuleLoader__.load({
       return () => { if (ui.startSession === wrapped) ui.startSession = original }
     }
 
+    // 管理页「全部 / 在侧边栏 / 已归档」与左侧「视图选项」双向同步。
+    function installViewFilterSync(ctx) {
+      if (typeof window === 'undefined' || typeof fetch !== 'function') return () => {}
+      const toDsh = { all: 'show', visible: 'default', archived: 'only' }
+      const toManager = { show: 'all', default: 'visible', only: 'archived' }
+      let viewStore = null
+      let lastServerStamp = 0
+      let lastLocal = null
+      const resolve = () => {
+        try {
+          const entries = ctx.slots && typeof ctx.slots.entries === 'function' ? ctx.slots.entries('sidebar.workspaces') : []
+          for (const entry of entries) {
+            const store = entry && (entry.store || (entry.options && entry.options.store))
+            if (store && typeof store.create === 'function') {
+              const instance = store.create()
+              if (instance && instance.actions && typeof instance.actions.setArchivedFilter === 'function') return instance
+            }
+          }
+        } catch (e) {}
+        return null
+      }
+      const applyFilter = (f) => {
+        viewStore = viewStore || resolve()
+        const next = toDsh[f]
+        if (!viewStore || !next) return
+        const cur = viewStore.getSnapshot().archivedFilter
+        if (cur !== next) viewStore.actions.setArchivedFilter(next)
+        lastLocal = next
+      }
+      const poll = async () => {
+        try {
+          const r = await fetch('http://127.0.0.1:18765/api/view-filter')
+          const d = await r.json()
+          if (!d || d.updatedAt === lastServerStamp) return
+          const first = lastServerStamp === 0
+          lastServerStamp = d.updatedAt
+          if (!first && d.source === 'sidebar') return
+          applyFilter(d.filter)
+        } catch (e) {}
+      }
+      const watch = setInterval(() => {
+        viewStore = viewStore || resolve()
+        if (!viewStore) return
+        const cur = viewStore.getSnapshot().archivedFilter
+        if (lastLocal === null) { lastLocal = cur; return }
+        if (cur !== lastLocal) {
+          lastLocal = cur
+          const f = toManager[cur]
+          if (f) fetch('http://127.0.0.1:18765/api/view-filter', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ filter: f, source: 'sidebar' })
+          }).catch(() => {})
+        }
+      }, 400)
+      const timer = setInterval(poll, 800)
+      poll()
+      return () => { clearInterval(timer); clearInterval(watch) }
+    }
+
     return {
       inject: ['slots', 'layout', 'sidebarRight'],
       apply(ctx) {
@@ -199,6 +258,8 @@ window.__ModuleLoader__.load({
         else installSidebarSync(ctx)
         if (typeof ctx.effect === 'function') ctx.effect(() => installDefaultWorkspace(ctx), 'dsh-session-batch-entry: default workspace')
         else installDefaultWorkspace(ctx)
+        if (typeof ctx.effect === 'function') ctx.effect(() => installViewFilterSync(ctx), 'dsh-session-batch-entry: view filter sync')
+        else installViewFilterSync(ctx)
       },
     }
   },

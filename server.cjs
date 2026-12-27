@@ -9,6 +9,7 @@ const SESSIONS_ROOT = path.join(DSH, 'sessions');
 const WORKSPACE_FILE = path.join(DSH, 'storages', 'workspace.json');
 const TITLE_INDEX = path.join(DSH, 'sessions-manager-trash', 'title-index.json');
 const BACKUP_ROOT = process.env.DSH_SESSION_BATCH_BACKUP || path.join(DSH, 'session-batch-manager-backups');
+const VIEW_FILTER_FILE = path.join(__dirname, 'view-filter.json');
 const DEFAULT_PORT = Number(process.env.DSH_SESSION_BATCH_PORT || 18765);
 
 function tsName() {
@@ -262,6 +263,7 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, {
       items,
       total: items.length,
+      deletedIds: [],
       archivedCount: (ws.global.archivedSessionIds || []).length,
       workspaceFile: WORKSPACE_FILE,
       backupRoot: BACKUP_ROOT
@@ -282,6 +284,19 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && url.pathname === '/api/health') {
     sendJson(res, { ok: true, name: 'dsh-session-batch-entry', version: '1.0.0' });
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/view-filter') {
+    sendJson(res, readJson(VIEW_FILTER_FILE, { filter: 'all', source: 'manager', updatedAt: 0 }));
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/view-filter') {
+    const body = await readBody(req);
+    const filter = ['all', 'visible', 'archived'].includes(body.filter) ? body.filter : 'all';
+    const source = body.source === 'sidebar' ? 'sidebar' : 'manager';
+    const state = { filter, source, updatedAt: Date.now() };
+    writeJsonAtomic(VIEW_FILTER_FILE, state);
+    sendJson(res, Object.assign({ ok: true }, state));
     return;
   }
   if (req.method === 'POST' && url.pathname === '/api/archive') {

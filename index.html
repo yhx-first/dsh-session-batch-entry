@@ -93,6 +93,7 @@ td.num{color:var(--muted);font-size:12px;white-space:nowrap}
 </div></div>
 <script>
 let all = [], view = [], selected = new Set(), filter = 'all', lastClick = null;
+let lastViewFilterStamp = 0;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtTime = (t) => t ? new Date(t).toLocaleString('zh-CN', {hour12:false}).replace(/\//g,'-') : '-';
@@ -127,9 +128,24 @@ async function load(silent = false) {
     const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
     $('#note').textContent = '每 10 秒自动刷新（上次 ' + stamp + '） · 归档写入 ' + d.workspaceFile + '；自动备份至 ' + d.backupRoot + '。若 DSH 窗口仍开着，刷新或重启后侧边栏同步。';
     render();
+    syncViewFilterFromServer().catch(() => {});
   } finally {
     refreshing = false;
   }
+}
+function setActiveChip(f) {
+  document.querySelectorAll('#chips .chip').forEach(x => x.classList.toggle('active', x.dataset.f === f));
+  filter = f;
+  render();
+}
+async function syncViewFilterFromServer() {
+  const d = await api('/api/view-filter');
+  if (!d || d.updatedAt === lastViewFilterStamp) return;
+  const first = lastViewFilterStamp === 0;
+  lastViewFilterStamp = d.updatedAt;
+  if (!first && d.source !== 'sidebar') return;
+  const chip = d.filter === 'visible' ? 'visible' : d.filter === 'archived' ? 'archived' : 'all';
+  setActiveChip(chip);
 }
 function computeView() {
   const q = $('#q').value.trim().toLowerCase();
@@ -193,8 +209,9 @@ $('#q').oninput = render;
 $('#sort').onchange = render;
 $('#chips').onclick = e => {
   const c = e.target.closest('.chip'); if (!c) return;
-  document.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
-  c.classList.add('active'); filter = c.dataset.f; render();
+  setActiveChip(c.dataset.f);
+  const mapped = c.dataset.f === 'visible' ? 'visible' : c.dataset.f === 'archived' ? 'archived' : 'all';
+  api('/api/view-filter', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ filter: mapped, source: 'manager' }) }).catch(() => {});
 };
 $('#selAll').onclick = () => { view.forEach(x => selected.add(x.id)); render(); };
 $('#selNone').onclick = () => { selected.clear(); render(); };
@@ -232,6 +249,7 @@ $('#btnPurge').onclick = () => {
 };
 load().catch(e => toast('加载失败：' + e.message));
 setInterval(() => { load(true).catch(() => {}); }, 10000);
+setInterval(() => { syncViewFilterFromServer().catch(() => {}); }, 1000);
 </script>
 </body>
 </html>
