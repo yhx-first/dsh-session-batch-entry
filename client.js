@@ -56,7 +56,14 @@ window.__ModuleLoader__.load({
         btn.addEventListener('click', () => {
           btn.disabled = true
           btn.style.opacity = '0.5'
-          window.location.reload()
+          try {
+            if (typeof window.__dshSessionBatchRefresh === 'function') window.__dshSessionBatchRefresh()
+            if (typeof window.__dshSessionBatchRefreshView === 'function') window.__dshSessionBatchRefreshView()
+            for (const frame of document.querySelectorAll('iframe, webview')) {
+              try { if ((frame.src || '').includes('18765') && typeof frame.reload === 'function') frame.reload() } catch (e) {}
+            }
+          } catch (e) { logError(e) }
+          window.setTimeout(() => { btn.disabled = false; btn.style.opacity = '' }, 600)
         })
         actions.insertBefore(btn, actions.firstChild)
       }
@@ -135,6 +142,7 @@ window.__ModuleLoader__.load({
         } catch (e) {}
       }
       sync()
+      try { window.__dshSessionBatchRefresh = sync } catch (e) {}
       const timer = window.setInterval(sync, 1500)
       let unsub = null
       try {
@@ -144,6 +152,7 @@ window.__ModuleLoader__.load({
       return () => {
         window.clearInterval(timer)
         if (unsub) unsub()
+        try { if (window.__dshSessionBatchRefresh === sync) delete window.__dshSessionBatchRefresh } catch (e) {}
       }
     }
 
@@ -225,8 +234,9 @@ window.__ModuleLoader__.load({
         }
       }, 400)
       const timer = setInterval(poll, 800)
+      try { window.__dshSessionBatchRefreshView = poll } catch (e) {}
       poll()
-      return () => { clearInterval(timer); clearInterval(watch) }
+      return () => { clearInterval(timer); clearInterval(watch); try { if (window.__dshSessionBatchRefreshView === poll) delete window.__dshSessionBatchRefreshView } catch (e) {} }
     }
 
     return {
