@@ -147,17 +147,21 @@ window.__ModuleLoader__.load({
       const syncLeftOrder = async () => {
         try {
           const ids = Array.from(document.querySelectorAll('[data-row-key^="session:"]'))
+            .filter((el) => !(el.textContent || '').trim().startsWith('新会话'))
             .map((el) => String(el.getAttribute('data-row-key') || '').slice(8))
             .filter(Boolean)
           if (!ids.length) return
           const stamp = ids.join('|')
-          if (stamp === lastLeftOrder) return
-          lastLeftOrder = stamp
+          const changed = stamp !== lastLeftOrder
+          const first = lastLeftOrder === ''
           const r = await fetch('http://127.0.0.1:18765/api/left-order', {
             method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ ids })
           })
           if (!r.ok) return
+          lastLeftOrder = stamp
+          // 首次上报和未变化时都不要 reload 右侧 iframe，避免抢焦点影响「新会话」点击。
+          if (first || !changed) return
           for (const frame of document.querySelectorAll('iframe, webview')) {
             try { if ((frame.src || '').includes('18765') && typeof frame.reload === 'function') frame.reload() } catch (e) {}
           }
