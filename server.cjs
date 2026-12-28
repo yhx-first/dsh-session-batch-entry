@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const zlib = require('zlib');
 
 const HOME = os.homedir();
 const DSH = process.env.DSH_SESSION_BATCH_HOME || path.join(HOME, '.dsh');
@@ -66,6 +67,41 @@ function detectCwd(wdirName, meta) {
   return guess;
 }
 
+// title-index.json 可能还没收录新会话；缺失时回退到 DSH 自己的 session/title 事件与 session 头。
+const dshMetaCache = new Map();
+function readDshSessionMeta(spath) {
+  let file = null;
+  try {
+    for (const name of fs.readdirSync(spath)) {
+      if (/^session\.v\d+\.jsonl\.zstd$/.test(name)) { file = path.join(spath, name); break; }
+    }
+  } catch (_) {}
+  if (!file) return { title: '', cwd: '' };
+  let stat;
+  try { stat = fs.statSync(file); } catch (_) { return { title: '', cwd: '' }; }
+  const key = file + '|' + stat.size + '|' + stat.mtimeMs;
+  if (dshMetaCache.has(key)) return dshMetaCache.get(key);
+  let title = '', cwd = '';
+  try {
+    const lines = zlib.zstdDecompressSync(fs.readFileSync(file)).toString('utf8').split('\n');
+    try {
+      const header = JSON.parse(lines[0]);
+      if (header && header.type === 'session' && typeof header.cwd === 'string') cwd = header.cwd;
+    } catch (_) {}
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].includes('"session/title"')) continue;
+      try {
+        const ev = JSON.parse(lines[i]);
+        if (ev && ev.type === 'session/title' && ev.data && typeof ev.data.title === 'string') { title = ev.data.title; break; }
+      } catch (_) {}
+    }
+  } catch (_) {}
+  if (dshMetaCache.size > 500) dshMetaCache.clear();
+  const result = { title, cwd };
+  dshMetaCache.set(key, result);
+  return result;
+}
+
 function collectSessions() {
   const idx = readJson(TITLE_INDEX, { entries: {} }).entries || {};
   const ws = readJson(WORKSPACE_FILE, { global: { archivedSessionIds: [] }, tables: { workspaces: {} } });
@@ -99,11 +135,12 @@ function collectSessions() {
       } catch (_) {}
       const createdAt = meta.createdAt || (dirStat ? dirStat.birthtimeMs : 0);
       const updatedAt = meta.updatedAt || mtime || (dirStat ? dirStat.mtimeMs : 0);
+      const fallbackMeta = (!meta.title || !meta.cwd) ? readDshSessionMeta(spath) : { title: '', cwd: '' };
       items.push({
         id,
         shortId: id.replace(/^session-/, '').slice(0, 8),
-        title: meta.title || '',
-        cwd: detectCwd(wdir.name, meta),
+        title: meta.title || fallbackMeta.title,
+        cwd: meta.cwd || fallbackMeta.cwd || detectCwd(wdir.name, meta),
         createdAt,
         updatedAt,
         sizeBytes: size,
