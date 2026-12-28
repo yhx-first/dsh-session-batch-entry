@@ -5,6 +5,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const PANEL_ID = 'session-batch-entry'
     const MANAGER_URL = 'http://127.0.0.1:18765/'
+    const DEFAULT_WORKSPACE_NAME = 'dsh-test'
 
     function openManager(ctx) {
       try { ctx.layout.openRightbar(true, false) } catch (e) { logError(e) }
@@ -158,7 +159,7 @@ window.__ModuleLoader__.load({
         if (workspaceId === undefined) {
           try {
             const snap = ctx.get('workspaces').list.getSnapshot()
-            const hit = (snap.items || []).find((w) => String(w.path || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop().toLowerCase() === 'dsh-test')
+            const hit = (snap.items || []).find((w) => String(w.path || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop().toLowerCase() === DEFAULT_WORKSPACE_NAME)
             if (hit) workspaceId = hit.workspaceId
           } catch (e) {}
         }
