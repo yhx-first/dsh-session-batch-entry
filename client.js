@@ -59,6 +59,7 @@ window.__ModuleLoader__.load({
           try {
             if (typeof window.__dshSessionBatchRefresh === 'function') window.__dshSessionBatchRefresh()
             if (typeof window.__dshSessionBatchRefreshView === 'function') window.__dshSessionBatchRefreshView()
+            if (typeof window.__dshSessionBatchRefreshLeftOrder === 'function') window.__dshSessionBatchRefreshLeftOrder()
             for (const frame of document.querySelectorAll('iframe, webview')) {
               try { if ((frame.src || '').includes('18765') && typeof frame.reload === 'function') frame.reload() } catch (e) {}
             }
@@ -141,9 +142,33 @@ window.__ModuleLoader__.load({
           applyWanted()
         } catch (e) {}
       }
+      // 读取左侧会话树 DOM 的真实显示顺序，发给 /api/left-order，让右侧管理页按它排序。
+      let lastLeftOrder = ''
+      const syncLeftOrder = async () => {
+        try {
+          const ids = Array.from(document.querySelectorAll('[data-row-key^="session:"]'))
+            .map((el) => String(el.getAttribute('data-row-key') || '').slice(8))
+            .filter(Boolean)
+          if (!ids.length) return
+          const stamp = ids.join('|')
+          if (stamp === lastLeftOrder) return
+          lastLeftOrder = stamp
+          const r = await fetch('http://127.0.0.1:18765/api/left-order', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ ids })
+          })
+          if (!r.ok) return
+          for (const frame of document.querySelectorAll('iframe, webview')) {
+            try { if ((frame.src || '').includes('18765') && typeof frame.reload === 'function') frame.reload() } catch (e) {}
+          }
+        } catch (e) {}
+      }
       sync()
+      syncLeftOrder()
       try { window.__dshSessionBatchRefresh = sync } catch (e) {}
+      try { window.__dshSessionBatchRefreshLeftOrder = syncLeftOrder } catch (e) {}
       const timer = window.setInterval(sync, 1500)
+      const orderTimer = window.setInterval(syncLeftOrder, 700)
       let unsub = null
       try {
         const sesSvc = ctx.get('sessions')
@@ -151,8 +176,10 @@ window.__ModuleLoader__.load({
       } catch (e) {}
       return () => {
         window.clearInterval(timer)
+        window.clearInterval(orderTimer)
         if (unsub) unsub()
         try { if (window.__dshSessionBatchRefresh === sync) delete window.__dshSessionBatchRefresh } catch (e) {}
+        try { if (window.__dshSessionBatchRefreshLeftOrder === syncLeftOrder) delete window.__dshSessionBatchRefreshLeftOrder } catch (e) {}
       }
     }
 

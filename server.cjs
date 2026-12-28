@@ -10,6 +10,7 @@ const WORKSPACE_FILE = path.join(DSH, 'storages', 'workspace.json');
 const TITLE_INDEX = path.join(DSH, 'sessions-manager-trash', 'title-index.json');
 const BACKUP_ROOT = process.env.DSH_SESSION_BATCH_BACKUP || path.join(DSH, 'session-batch-manager-backups');
 const VIEW_FILTER_FILE = path.join(__dirname, 'view-filter.json');
+const LEFT_ORDER_FILE = path.join(__dirname, 'left-order.json');
 const DEFAULT_PORT = Number(process.env.DSH_SESSION_BATCH_PORT || 18765);
 
 function tsName() {
@@ -115,6 +116,18 @@ function collectSessions() {
     }
   }
   items.sort((a, b) => b.updatedAt - a.updatedAt);
+  // 右侧管理页按左侧会话树 DOM 上报的顺序显示；未列出的会话保持在末尾。
+  const leftOrder = readJson(LEFT_ORDER_FILE, []);
+  if (Array.isArray(leftOrder) && leftOrder.length) {
+    const rank = new Map();
+    leftOrder.forEach((id, i) => rank.set(id, i));
+    const tail = Number.MAX_SAFE_INTEGER;
+    items.sort((a, b) => {
+      const ra = rank.has(a.id) ? rank.get(a.id) : tail;
+      const rb = rank.has(b.id) ? rank.get(b.id) : tail;
+      return (ra - rb) || (b.updatedAt - a.updatedAt);
+    });
+  }
   return items;
 }
 
@@ -297,6 +310,17 @@ const server = http.createServer(async (req, res) => {
     const state = { filter, source, updatedAt: Date.now() };
     writeJsonAtomic(VIEW_FILTER_FILE, state);
     sendJson(res, Object.assign({ ok: true }, state));
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/left-order') {
+    sendJson(res, { ids: readJson(LEFT_ORDER_FILE, []) });
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/left-order') {
+    const body = await readBody(req);
+    const ids = Array.isArray(body.ids) ? Array.from(new Set(body.ids.filter((x) => typeof x === 'string' && x))) : [];
+    writeJsonAtomic(LEFT_ORDER_FILE, ids);
+    sendJson(res, { ok: true, count: ids.length, ids });
     return;
   }
   if (req.method === 'POST' && url.pathname === '/api/archive') {

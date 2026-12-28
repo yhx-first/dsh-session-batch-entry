@@ -51,6 +51,7 @@ td.num{color:var(--muted);font-size:12px;white-space:nowrap}
   <div class="toolbar">
     <input type="search" id="q" placeholder="搜索标题 / 目录 / ID">
     <select id="sort">
+      <option value="left">按左侧顺序</option>
       <option value="updated">按最近更新</option>
       <option value="created">按创建时间</option>
       <option value="size">按体积</option>
@@ -166,7 +167,10 @@ function computeView() {
     return true;
   });
   const sort = $('#sort').value;
-  view.sort((a,b) => sort === 'updated' ? b.updatedAt - a.updatedAt : sort === 'created' ? b.createdAt - a.createdAt : sort === 'size' ? b.sizeBytes - a.sizeBytes : (a.title || a.id).localeCompare(b.title || b.id, 'zh-CN'));
+  if (sort === 'updated') view.sort((a,b) => b.updatedAt - a.updatedAt);
+  else if (sort === 'created') view.sort((a,b) => b.createdAt - a.createdAt);
+  else if (sort === 'size') view.sort((a,b) => b.sizeBytes - a.sizeBytes);
+  else if (sort === 'title') view.sort((a,b) => (a.title || a.id).localeCompare(b.title || b.id, 'zh-CN'));
 }
 function render() {
   computeView();
