@@ -105,9 +105,17 @@ window.__ModuleLoader__.load({
               changed = true
             }
           }
+          // DSH Host 的 session/list 快照不包含外部进程新写的会话；以管理页为准，
+          // 给缺失项补最小可用的行摘要，至少让左侧能显示出来。
+          const missingWanted = wanted.filter((it) => !byId[it.id])
+          for (const it of missingWanted) {
+            byId[it.id] = { id: it.id, title: it.title, displayTitle: it.title, cwd: it.cwd, running: false, retainedBy: {}, blank: false, updatedAt: Number(it.updatedAt) || Date.now(), formatStatus: 'current' }
+            changed = true
+          }
           // 只剔除确实已删除（回收站/彻底删除）的 id；刚创建、接口尚未刷新到的
           // 新会话不能被误删，否则新会话会显示「选择工作区」。
-          const nextIds = sl.ids.filter((id) => !deleted.has(id))
+          let nextIds = sl.ids.filter((id) => !deleted.has(id))
+          if (missingWanted.length) nextIds = [...nextIds, ...missingWanted.map((it) => it.id)]
           if (nextIds.length !== sl.ids.length) changed = true
           if (changed) sesSvc.list.set({ ...sl, byId, ids: nextIds })
           const wl = wsSvc.list
