@@ -122,8 +122,10 @@ async function load(silent = false) {
   refreshing = true;
   try {
     const d = await api('/api/sessions');
-    // 「未命名」（无标题）会话不显示在列表和统计里。
-    all = d.items.filter(it => String(it.title || '').trim().length > 0);
+    // 「未命名」（无标题）会话不显示在列表和统计里；
+    // douyin- 开头的外部会话（douyin-dm-* 等）按用户要求在所有视图里都不显示，
+    // 与左侧会话栏保持一致（左侧已在 client.js 里隐藏）。
+    all = d.items.filter(it => String(it.title || '').trim().length > 0 && !/^douyin-/i.test(String(it.title || '').trim()));
     const ids = new Set(all.map(x => x.id));
     for (const id of Array.from(selected)) if (!ids.has(id)) selected.delete(id);
     const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
@@ -150,8 +152,7 @@ async function syncViewFilterFromServer() {
 }
 function computeView() {
   const q = $('#q').value.trim().toLowerCase();
-  // 「在侧边栏」对应左侧实际显示的会话：douyin- 开头的外部会话已按要求从左侧隐藏，
-  // 这里同步隐藏，保证「在侧边栏」筛选与左侧列表一致；「全部 / 已归档」仍保留它们用于管理。
+  // douyin- 开头的外部会话已在 load() 的 all 里统一过滤，所有筛选都不会再显示。
   const isDouyinTitle = (t) => /^douyin-/i.test(String(t || '').trim());
   const titleCounts = {};
   for (const it of all) {
