@@ -85,6 +85,10 @@ window.__ModuleLoader__.load({
     function installSidebarSync(ctx) {
       if (typeof window === 'undefined' || typeof fetch !== 'function') return () => {}
       const norm = (p) => String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
+      // 用户要求：douyin- 开头的会话（douyin-dm-*、douyin-video-* 等）不在左侧会话栏显示。
+      // 注意 dsh-douyin-life 不是 douyin- 开头，保留显示。
+      const isHiddenTitle = (title) => /^douyin-/i.test(String(title || '').trim())
+      const rowHidden = (row) => !!row && isHiddenTitle(row.title || row.displayTitle)
       let wanted = []
       let deleted = new Set()
       let applying = false
@@ -94,6 +98,15 @@ window.__ModuleLoader__.load({
       const patchSnapshot = (sl) => {
         const byId = { ...sl.byId }
         let changed = false
+        // Host 快照里已有的 douyin- 行标成 side，让 DSH 的会话树过滤掉它们；
+        // 只改客户端内存里的快照，管理页（独立 iframe/API）仍然显示和管理这些会话。
+        for (const id of Object.keys(byId)) {
+          const row = byId[id]
+          if (rowHidden(row) && row.origin !== 'side' && row.origin !== 'subagent') {
+            byId[id] = { ...row, origin: 'side' }
+            changed = true
+          }
+        }
         for (const it of wanted) {
           if (deleted.has(it.id)) continue
           const row = byId[it.id]
@@ -111,7 +124,7 @@ window.__ModuleLoader__.load({
         }
         // 只剔除确实已删除（回收站/彻底删除）的 id；刚创建、接口尚未刷新到的
         // 新会话不能被误删，否则新会话会显示「选择工作区」。
-        const nextIds = sl.ids.filter((id) => !deleted.has(id))
+        const nextIds = sl.ids.filter((id) => !deleted.has(id) && !rowHidden(byId[id]))
         if (nextIds.length !== sl.ids.length) changed = true
         // 关键：byId 里有行但 ids 里没有的（Host 把外部/side 会话移出列表）也要补回，
         // 否则它会反复出现又消失。
@@ -179,7 +192,7 @@ window.__ModuleLoader__.load({
           deleted = new Set((Array.isArray(d.deletedIds) ? d.deletedIds : []).filter(id => !liveIds.has(id)))
           // 以管理页「全部」为基准：未归档和已归档的有标题会话都同步左侧；
           // 未命名（无标题）会话仍按之前要求隐藏。
-          wanted = d.items.filter((it) => !it.missing && String(it.title || '').trim().length > 0)
+          wanted = d.items.filter((it) => !it.missing && String(it.title || '').trim().length > 0 && !isHiddenTitle(it.title))
           applyWanted()
         } catch (e) {}
       }
