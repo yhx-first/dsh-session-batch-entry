@@ -168,10 +168,16 @@ window.__ModuleLoader__.load({
           })
           if (!r.ok) return
           lastLeftOrder = stamp
-          // 首次上报和未变化时都不要 reload 右侧 iframe，避免抢焦点影响「新会话」点击。
+          // 首次上报和未变化时都不要刷新右侧 iframe，避免抢焦点影响「新会话」点击。
           if (first || !changed) return
+          // 左侧顺序变化时不再整页 reload 管理页（会白屏闪一下、底部横条跟着闪），
+          // 改为通知管理页局部重新拉取并重排表格。
           for (const frame of document.querySelectorAll('iframe, webview')) {
-            try { if ((frame.src || '').includes('18765') && typeof frame.reload === 'function') frame.reload() } catch (e) {}
+            try {
+              if ((frame.src || '').includes('18765') && frame.contentWindow) {
+                frame.contentWindow.postMessage({ type: 'sbm-left-order-changed' }, '*')
+              }
+            } catch (e) {}
           }
         } catch (e) {}
       }

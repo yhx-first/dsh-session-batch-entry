@@ -254,6 +254,11 @@ $('#btnPurge').onclick = () => {
 load().catch(e => toast('加载失败：' + e.message));
 setInterval(() => { load(true).catch(() => {}); }, 10000);
 setInterval(() => { syncViewFilterFromServer().catch(() => {}); }, 1000);
+// 左侧会话顺序变化时由侧栏插件 postMessage 通知：只重新拉数据重排表格，不整页重载。
+window.addEventListener('message', (e) => {
+  if (!e || !e.data || e.data.type !== 'sbm-left-order-changed') return;
+  load(true).catch(() => {});
+});
 </script>
 </body>
 </html>
