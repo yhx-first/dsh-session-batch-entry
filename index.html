@@ -121,7 +121,9 @@ async function load(silent = false) {
   if (refreshing) return;
   refreshing = true;
   try {
-    const d = await api('/api/sessions');
+    // exclude=douyin-：服务端直接跳过这些隐藏会话，不统计体积、不传回；
+    // 客户端再过滤一次作为兜底，同时隐藏无标题会话。
+    const d = await api('/api/sessions?exclude=douyin-');
     // 「未命名」（无标题）会话不显示在列表和统计里；
     // douyin- 开头的外部会话（douyin-dm-* 等）按用户要求在所有视图里都不显示，
     // 与左侧会话栏保持一致（左侧已在 client.js 里隐藏）。

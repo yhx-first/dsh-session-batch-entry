@@ -182,7 +182,8 @@ window.__ModuleLoader__.load({
       }
       const sync = async () => {
         try {
-          const r = await fetch('http://127.0.0.1:18765/api/sessions')
+          // exclude=douyin-：让服务端直接跳过隐藏会话，不再把它们的完整数据传过来。
+          const r = await fetch('http://127.0.0.1:18765/api/sessions?exclude=douyin-')
           const d = await r.json()
           if (!d || !Array.isArray(d.items)) return
           // deletedIds 里可能有被「彻底删除」后又被外部进程用同一个 id 重建的会话
