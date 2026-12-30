@@ -88,6 +88,42 @@ window.__ModuleLoader__.load({
       let wanted = []
       let deleted = new Set()
       let applying = false
+      let origListSet = null
+      // 以管理页为准修补 DSH 的会话列表快照：放行 subagent/side、补齐缺失行、
+      // 把有标题的会话 id 纳入可见列表。纯函数、幂等。
+      const patchSnapshot = (sl) => {
+        const byId = { ...sl.byId }
+        let changed = false
+        for (const it of wanted) {
+          if (deleted.has(it.id)) continue
+          const row = byId[it.id]
+          if (row && (row.origin === 'subagent' || row.origin === 'side')) {
+            byId[it.id] = { ...row, origin: undefined }
+            changed = true
+          }
+        }
+        // DSH Host 的 session/list 快照不包含外部进程新写的会话；以管理页为准，
+        // 给缺失项补最小可用的行摘要，至少让左侧能显示出来。
+        const missingWanted = wanted.filter((it) => !deleted.has(it.id) && !byId[it.id])
+        for (const it of missingWanted) {
+          byId[it.id] = { id: it.id, title: it.title, displayTitle: it.title, cwd: it.cwd, running: false, retainedBy: {}, blank: false, updatedAt: Number(it.updatedAt) || Date.now(), formatStatus: 'current' }
+          changed = true
+        }
+        // 只剔除确实已删除（回收站/彻底删除）的 id；刚创建、接口尚未刷新到的
+        // 新会话不能被误删，否则新会话会显示「选择工作区」。
+        const nextIds = sl.ids.filter((id) => !deleted.has(id))
+        if (nextIds.length !== sl.ids.length) changed = true
+        // 关键：byId 里有行但 ids 里没有的（Host 把外部/side 会话移出列表）也要补回，
+        // 否则它会反复出现又消失。
+        const seen = new Set(nextIds)
+        for (const it of wanted) {
+          if (deleted.has(it.id) || seen.has(it.id) || !byId[it.id]) continue
+          nextIds.push(it.id)
+          seen.add(it.id)
+          changed = true
+        }
+        return changed ? { ...sl, byId, ids: nextIds } : sl
+      }
       const applyWanted = () => {
         if (applying) return
         const sesSvc = ctx.get('sessions')
@@ -95,29 +131,22 @@ window.__ModuleLoader__.load({
         if (!sesSvc || !wsSvc || !sesSvc.list || !wsSvc.list) return
         applying = true
         try {
+          // 关键：包装 Host 的 list.set。Host 每次 projectList 重建快照时，先同步
+          // 打补丁再通知 UI，避免「Host 覆盖 -> UI 先渲染缺行 -> 1.5s 后补回」的闪烁。
+          if (!origListSet && typeof sesSvc.list.set === 'function') {
+            try {
+              const orig = sesSvc.list.set.bind(sesSvc.list)
+              sesSvc.list.set = (next) => orig(patchSnapshot(next))
+              origListSet = orig
+            } catch (_e) { origListSet = null }
+          }
           const sl = sesSvc.list.getSnapshot()
-          const byId = { ...sl.byId }
-          let changed = false
-          for (const it of wanted) {
-            const row = byId[it.id]
-            if (row && (row.origin === 'subagent' || row.origin === 'side')) {
-              byId[it.id] = { ...row, origin: undefined }
-              changed = true
-            }
+          const patched = patchSnapshot(sl)
+          if (patched !== sl) {
+            if (origListSet) origListSet(patched)
+            else sesSvc.list.set(patched)
           }
-          // DSH Host 的 session/list 快照不包含外部进程新写的会话；以管理页为准，
-          // 给缺失项补最小可用的行摘要，至少让左侧能显示出来。
-          const missingWanted = wanted.filter((it) => !byId[it.id])
-          for (const it of missingWanted) {
-            byId[it.id] = { id: it.id, title: it.title, displayTitle: it.title, cwd: it.cwd, running: false, retainedBy: {}, blank: false, updatedAt: Number(it.updatedAt) || Date.now(), formatStatus: 'current' }
-            changed = true
-          }
-          // 只剔除确实已删除（回收站/彻底删除）的 id；刚创建、接口尚未刷新到的
-          // 新会话不能被误删，否则新会话会显示「选择工作区」。
-          let nextIds = sl.ids.filter((id) => !deleted.has(id))
-          if (missingWanted.length) nextIds = [...nextIds, ...missingWanted.map((it) => it.id)]
-          if (nextIds.length !== sl.ids.length) changed = true
-          if (changed) sesSvc.list.set({ ...sl, byId, ids: nextIds })
+          const byId = (patched && patched.byId) || sl.byId
           const wl = wsSvc.list
           const snapAll = wl.getSnapshot()
           for (const w of snapAll.items || []) {
@@ -196,6 +225,10 @@ window.__ModuleLoader__.load({
         window.clearInterval(timer)
         window.clearInterval(orderTimer)
         if (unsub) unsub()
+        if (origListSet) {
+          try { const sesSvc = ctx.get('sessions'); if (sesSvc && sesSvc.list) sesSvc.list.set = origListSet } catch (_e) {}
+          origListSet = null
+        }
         try { if (window.__dshSessionBatchRefresh === sync) delete window.__dshSessionBatchRefresh } catch (e) {}
         try { if (window.__dshSessionBatchRefreshLeftOrder === syncLeftOrder) delete window.__dshSessionBatchRefreshLeftOrder } catch (e) {}
       }
