@@ -172,7 +172,11 @@ window.__ModuleLoader__.load({
           const r = await fetch('http://127.0.0.1:18765/api/sessions')
           const d = await r.json()
           if (!d || !Array.isArray(d.items)) return
-          deleted = new Set(Array.isArray(d.deletedIds) ? d.deletedIds : [])
+          // deletedIds 里可能有被「彻底删除」后又被外部进程用同一个 id 重建的会话
+          // （douyin-dm-100793188794 就是）；管理页 items 里还在显示的不能算已删除，
+          // 否则它会在右侧显示、左侧被误杀。
+          const liveIds = new Set(d.items.map(it => it.id))
+          deleted = new Set((Array.isArray(d.deletedIds) ? d.deletedIds : []).filter(id => !liveIds.has(id)))
           // 以管理页「全部」为基准：未归档和已归档的有标题会话都同步左侧；
           // 未命名（无标题）会话仍按之前要求隐藏。
           wanted = d.items.filter((it) => !it.missing && String(it.title || '').trim().length > 0)
